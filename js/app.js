@@ -38,6 +38,9 @@
   // 星云名称悬停放大后的统一高度（世界单位），放大前各星云保持各自基础尺寸
   var SCHOOL_HOVER_H = 2.6;
   var SCHOOL_BASE_H = 1.22;
+  // 人物名称：悬停时同样放大到统一的固定高度，未悬停保持基础尺寸
+  var PERSON_BASE_H = 0.44;
+  var PERSON_HOVER_H = 1.0;
 
   function mulberry32(a) {
     return function () {
@@ -642,7 +645,7 @@
 
     var label = textSprite(node.name, {
       fontSize: 64, color: '#e8f0ff', outlineWidth: 3, outlineColor: '#000000',
-      worldHeight: 0.44, weight: 600
+      worldHeight: PERSON_BASE_H, weight: 600
     });
     label.position.set(0, 1.12, 0);
     grp.add(label);
@@ -668,6 +671,9 @@
     node.motesGeo = motesGeo;
     node.motePhase = (node.index * 2.399) % (Math.PI * 2);
     node.label = label;
+    node.labelBaseH = PERSON_BASE_H;
+    node.labelH = PERSON_BASE_H;
+    node.labelAspect = label.userData.aspect;
     // 状态平滑量：F 内星芒缩放 / G 内星芒透明度 / O 细环缩放 / k 细环透明度 / z 外星芒透明度
     node.s = { F: 1, G: 0.8, O: 1, k: 0.3, z: 0.2 };
     node.baseGlow = 0.32;
@@ -1517,7 +1523,11 @@
       p.motesGeo.attributes.position.needsUpdate = true;
       p.motes.material.opacity = (0.4 + Math.sin(t * 2 + p.motePhase) * 0.2) * (dim ? 0.3 : 1);
 
-      // 名称
+      // 名称：悬停时放大到统一的固定高度（PERSON_HOVER_H），默认保持基础尺寸
+      var pTargetH = hov ? PERSON_HOVER_H : p.labelBaseH;
+      p.labelH += (pTargetH - p.labelH) * KSLOW;
+      p.label.scale.set(p.labelAspect * p.labelH, p.labelH, 1);
+      p.label.position.y = 1.12 + (p.labelH - p.labelBaseH) * 0.55;
       p.label.material.opacity += ((dim ? 0.26 : 1) - p.label.material.opacity) * 0.18;
     }
 
