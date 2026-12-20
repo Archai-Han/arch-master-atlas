@@ -1206,8 +1206,10 @@
      6. 左侧目录栏：建筑大师 / 流派 两个独立页签
      --------------------------------------------------------- */
   var catSections = {};    // 'people' | 'schools' -> { sec, inner, open }
-  var catPersonRows = {};  // 人物 id -> 行元素
-  var catTab = 'people';   // 当前页签：people | schools
+  var catPersonRows = {};  // 人物 id -> 「建筑大师」页签中的行
+  var schoolGroups = {};   // 流派 id -> { group, row, body, inner, open, persons }
+  var schoolPersonRows = {}; // 人物 id -> 「流派」页签里所属各流派的行（一人可属多个流派）
+  var catTab = 'schools';  // 当前页签：schools | people（默认流派）
 
   function setSectionOpen(key, open) {
     var sec = catSections[key];
@@ -1227,19 +1229,78 @@
     });
   }
 
-  // 把目录行滚到可见位置：直接算 scrollTop，并在展开动画结束后再校正几次（避免动画中窗口高度未展开导致滚动被夹住）
+  function setSchoolGroupOpen(id, open) {
+    var g = schoolGroups[id];
+    if (!g) return;
+    g.open = open == null ? !g.open : !!open;
+    g.group.classList.toggle('open', g.open);
+    g.body.style.maxHeight = g.open ? (g.inner.scrollHeight + 'px') : '0px';
+    updateSchoolFoldLabel();
+  }
+
+  function refreshSchoolHeights() {
+    Object.keys(schoolGroups).forEach(function (id) {
+      var g = schoolGroups[id];
+      if (g.open) {
+        g.inner.style.minHeight = '0';
+        g.body.style.maxHeight = g.inner.scrollHeight + 'px';
+      }
+    });
+  }
+
+  function updateSchoolFoldLabel() {
+    if (!el.catSchoolFoldAll) return;
+    var ids = Object.keys(schoolGroups);
+    var allOpen = ids.length > 0 && ids.every(function (id) { return schoolGroups[id].open; });
+    el.catSchoolFoldAll.textContent = allOpen ? '收起全部' : '展开全部';
+  }
+
+  // 把目录行滚到可见位置：直接算 scrollTop；在展开动画/字体加载/首帧延迟后反复校正
   function scrollCatRow(row) {
     if (!row || !el.catList) return;
     var list = el.catList;
+    list._scrollRow = row;
+    function stop() {
+      if (list._scrollRow === row) list._scrollRow = null;
+      list.removeEventListener('transitionend', onEnd, true);
+    }
     function fix() {
+      if (list._scrollRow !== row) return true;
+      var ch = list.clientHeight;
+      if (!ch) return false;
       var top = row.offsetTop, bottom = top + row.offsetHeight;
-      var st = list.scrollTop, ch = list.clientHeight;
-      if (!ch) return;
+      var st = list.scrollTop;
       if (top < st) list.scrollTop = Math.max(0, top - 10);
       else if (bottom > st + ch) list.scrollTop = bottom - ch + 10;
+      var r = row.getBoundingClientRect(), l = list.getBoundingClientRect();
+      var vis = row.offsetHeight > 8 && r.top >= l.top - 1 && r.bottom <= l.bottom + 1;
+      if (vis) stop();
+      return vis;
     }
-    fix();
-    [70, 220, 420].forEach(function (ms) { setTimeout(fix, ms); });
+    var onEnd = function () { fix(); };
+    // 首帧、字体替换与展开动画都可能改变行高，反复校正直到真正可见（用户滚动时停止）
+    [0, 40, 120, 260, 450, 750, 1100, 1600, 2200, 3000, 4000, 5200].forEach(function (ms) {
+      setTimeout(fix, ms);
+    });
+    list.addEventListener('transitionend', onEnd, true);
+  }
+
+  // 让目录滚动/展开到当前选中节点所在的行
+  function resyncCatalogScroll() {
+    if (!selectedId || !N[selectedId] || !el.catList) return;
+    var node = N[selectedId];
+    if (catTab === 'schools') {
+      if (node.type === 'school' && node._cat) scrollCatRow(node._cat.row);
+      else if (node.type === 'person') {
+        var rows = schoolPersonRows[node.id] || [];
+        if (!rows.length) return;
+        var gid = rows[0].dataset.school;
+        if (gid && schoolGroups[gid] && !schoolGroups[gid].open) setSchoolGroupOpen(gid, true);
+        scrollCatRow(rows[0]);
+      }
+    } else if (node.type === 'person' && catPersonRows[node.id]) {
+      scrollCatRow(catPersonRows[node.id]);
+    }
   }
 
   function showCatTab(key) {
@@ -1254,11 +1315,22 @@
       });
     }
     if (el.catList) el.catList.scrollTop = 0;
-    // 若当前选中的节点正好属于这个页签，滚动到它（不强制切回）
+    // 若当前选中的节点属于这个页签，展开并滚动到它（不强制切回）
     if (selectedId && N[selectedId]) {
       var node = N[selectedId];
-      if (node.type === 'school' && key === 'schools' && node._cat) scrollCatRow(node._cat.row);
-      else if (node.type === 'person' && key === 'people' && catPersonRows[node.id]) scrollCatRow(catPersonRows[node.id]);
+      if (key === 'schools') {
+        if (node.type === 'school' && node._cat) scrollCatRow(node._cat.row);
+        else if (node.type === 'person') {
+          var srows = schoolPersonRows[node.id] || [];
+          if (srows.length) {
+            var gid = srows[0].dataset.school;
+            if (gid && schoolGroups[gid] && !schoolGroups[gid].open) setSchoolGroupOpen(gid, true);
+            scrollCatRow(srows[0]);
+          }
+        }
+      } else if (node.type === 'person' && catPersonRows[node.id]) {
+        scrollCatRow(catPersonRows[node.id]);
+      }
     }
   }
 
@@ -1273,15 +1345,119 @@
     return catSections[key];
   }
 
+  function makePersonRow(p, ctx) {
+    var pr = document.createElement('div');
+    pr.className = 'cat-person';
+    pr.dataset.id = p.id;
+    pr.dataset.ctx = ctx;
+    pr.innerHTML = '<span class="pdot"></span><span class="pnm"></span><span class="pyr"></span>';
+    pr.querySelector('.pdot').style.background = p.starColor;
+    pr.querySelector('.pdot').style.color = p.starColor;
+    pr.querySelector('.pnm').textContent = p.name;
+    pr.querySelector('.pyr').textContent = (p.data.born || '').slice(0, 4);
+    pr.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      chooseNode(p.id);
+    });
+    pr.addEventListener('mouseenter', function () { setHover(p.id); });
+    pr.addEventListener('mouseleave', function () { if (hoveredId === p.id) setHover(null); });
+    return pr;
+  }
+
   function buildCatalog() {
     if (!el.catList) return;
     el.catList.innerHTML = '';
+    el.catList.classList.add('no-anim');
     catSections = {};
     catPersonRows = {};
+    schoolGroups = {};
+    schoolPersonRows = {};
     if (el.tabPeopleN) el.tabPeopleN.textContent = peopleNodes.length;
     if (el.tabSchoolsN) el.tabSchoolsN.textContent = schoolNodes.length;
 
-    // —— 页签一：建筑大师（按出生年份排列） ——
+    // —— 页签一（左）：流派（按包含的建筑大师人数排列，展开可看大师名单） ——
+    var spane = makeCatPane('schools');
+    var schoolPeople = {};
+    schoolNodes.forEach(function (s) { schoolPeople[s.id] = []; });
+    peopleNodes.forEach(function (p) {
+      (p.data.schools || []).forEach(function (sid) {
+        if (schoolPeople[sid]) schoolPeople[sid].push(p);
+      });
+    });
+    Object.keys(schoolPeople).forEach(function (sid) {
+      schoolPeople[sid].sort(function (a, b) {
+        var ya = parseInt((a.data.born || '').slice(0, 4), 10) || 9999;
+        var yb = parseInt((b.data.born || '').slice(0, 4), 10) || 9999;
+        return (ya - yb) || a.name.localeCompare(b.name, 'zh');
+      });
+    });
+
+    var tools = document.createElement('div');
+    tools.className = 'cat-stools';
+    tools.innerHTML = '<button id="catSchoolFoldAll" class="cat-link-btn" type="button">收起全部</button>';
+    spane.inner.appendChild(tools);
+    el.catSchoolFoldAll = tools.querySelector('#catSchoolFoldAll');
+    el.catSchoolFoldAll.addEventListener('click', function () {
+      var ids = Object.keys(schoolGroups);
+      var allOpen = ids.length > 0 && ids.every(function (id) { return schoolGroups[id].open; });
+      ids.forEach(function (id) { setSchoolGroupOpen(id, !allOpen); });
+      updateSchoolFoldLabel();
+    });
+
+    var schoolsSorted = schoolNodes.slice().sort(function (a, b) {
+      return (schoolPeople[b.id].length - schoolPeople[a.id].length) || a.name.localeCompare(b.name, 'zh');
+    });
+    schoolsSorted.forEach(function (s) {
+      var people = schoolPeople[s.id];
+      var group = document.createElement('div');
+      group.className = 'cat-sgroup open';
+      group.dataset.id = s.id;
+
+      var row = document.createElement('div');
+      row.className = 'cat-school';
+      row.dataset.id = s.id;
+      row.innerHTML = '<span class="cat-schev" role="button" title="展开 / 收起该流派的建筑师">▸</span><span class="sdot"></span><span class="snm"></span><span class="scnt"></span>';
+      row.querySelector('.sdot').style.color = s.color;
+      row.querySelector('.snm').textContent = s.name;
+      row.querySelector('.scnt').textContent = people.length + ' 位';
+      row.title = s.name + ' · 包含建筑师 ' + people.length + ' 位';
+      row.querySelector('.cat-schev').addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        setSchoolGroupOpen(s.id);
+      });
+      row.addEventListener('click', function () { chooseNode(s.id); });
+      row.addEventListener('mouseenter', function () { setHover(s.id); });
+      row.addEventListener('mouseleave', function () { if (hoveredId === s.id) setHover(null); });
+
+      var body = document.createElement('div');
+      body.className = 'cat-sbody';
+      var inner = document.createElement('div');
+      inner.className = 'cat-sinner';
+      var rows = {};
+      if (!people.length) {
+        var em = document.createElement('div');
+        em.className = 'cat-empty';
+        em.textContent = '暂无关联建筑师';
+        inner.appendChild(em);
+      }
+      people.forEach(function (p) {
+        var pr = makePersonRow(p, 'school');
+        pr.dataset.school = s.id;
+        rows[p.id] = pr;
+        (schoolPersonRows[p.id] = schoolPersonRows[p.id] || []).push(pr);
+        inner.appendChild(pr);
+      });
+      body.appendChild(inner);
+      group.appendChild(row);
+      group.appendChild(body);
+      spane.inner.appendChild(group);
+
+      s._cat = { row: row };
+      schoolGroups[s.id] = { group: group, row: row, body: body, inner: inner, open: true, persons: rows };
+    });
+    el.catList.appendChild(spane.sec);
+
+    // —— 页签二（右）：建筑大师（按出生年份平铺排列） ——
     var ppane = makeCatPane('people');
     var peopleSorted = peopleNodes.slice().sort(function (a, b) {
       var ya = parseInt((a.data.born || '').slice(0, 4), 10) || 9999;
@@ -1289,51 +1465,11 @@
       return (ya - yb) || a.name.localeCompare(b.name, 'zh');
     });
     peopleSorted.forEach(function (p) {
-      var pr = document.createElement('div');
-      pr.className = 'cat-person';
-      pr.dataset.id = p.id;
-      pr.innerHTML = '<span class="pdot"></span><span class="pnm"></span><span class="pyr"></span>';
-      pr.querySelector('.pdot').style.background = p.starColor;
-      pr.querySelector('.pdot').style.color = p.starColor;
-      pr.querySelector('.pnm').textContent = p.name;
-      pr.querySelector('.pyr').textContent = (p.data.born || '').slice(0, 4);
-      pr.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        chooseNode(p.id);
-      });
-      pr.addEventListener('mouseenter', function () { setHover(p.id); });
-      pr.addEventListener('mouseleave', function () { if (hoveredId === p.id) setHover(null); });
+      var pr = makePersonRow(p, 'people');
       catPersonRows[p.id] = pr;
       ppane.inner.appendChild(pr);
     });
     el.catList.appendChild(ppane.sec);
-
-    // —— 页签二：流派（按关联的建筑大师人数排列） ——
-    var spane = makeCatPane('schools');
-    var schoolRel = {};
-    schoolNodes.forEach(function (s) {
-      var nb = adj[s.id] || {};
-      schoolRel[s.id] = Object.keys(nb).filter(function (k) { return N[k] && N[k].type === 'person'; }).length;
-    });
-    var schoolsSorted = schoolNodes.slice().sort(function (a, b) {
-      return (schoolRel[b.id] - schoolRel[a.id]) || a.name.localeCompare(b.name, 'zh');
-    });
-    schoolsSorted.forEach(function (s) {
-      var row = document.createElement('div');
-      row.className = 'cat-school';
-      row.dataset.id = s.id;
-      row.innerHTML = '<span class="sdot"></span><span class="snm"></span><span class="scnt"></span>';
-      row.querySelector('.sdot').style.color = s.color;
-      row.querySelector('.snm').textContent = s.name;
-      row.querySelector('.scnt').textContent = schoolRel[s.id] + ' 位';
-      row.title = s.name + ' · 关联建筑师 ' + schoolRel[s.id] + ' 位';
-      row.addEventListener('click', function () { chooseNode(s.id); });
-      row.addEventListener('mouseenter', function () { setHover(s.id); });
-      row.addEventListener('mouseleave', function () { if (hoveredId === s.id) setHover(null); });
-      s._cat = { row: row };
-      spane.inner.appendChild(row);
-    });
-    el.catList.appendChild(spane.sec);
 
     if (el.catTabs && !el.catTabs._bound) {
       el.catTabs._bound = true;
@@ -1341,7 +1477,13 @@
         btn.addEventListener('click', function () { showCatTab(btn.dataset.tab); });
       });
     }
-    showCatTab(catTab || 'people');
+    refreshSchoolHeights();
+    refreshGroupHeights();
+    updateSchoolFoldLabel();
+    showCatTab(catTab || 'schools');
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { el.catList.classList.remove('no-anim'); });
+    });
   }
 
   function cssEsc(s) {
@@ -1357,14 +1499,21 @@
     if (!node) return;
     if (node.type === 'school' && node._cat) {
       if (catTab !== 'schools') showCatTab('schools');
+      if (schoolGroups[node.id] && !schoolGroups[node.id].open) setSchoolGroupOpen(node.id, true);
       node._cat.row.classList.add('active');
       scrollCatRow(node._cat.row);
     } else if (node.type === 'person') {
       var pr = catPersonRows[node.id];
-      if (!pr) return;
-      if (catTab !== 'people') showCatTab('people');
-      pr.classList.add('active');
-      scrollCatRow(pr);
+      if (pr) pr.classList.add('active');
+      var rows = schoolPersonRows[node.id] || [];
+      rows.forEach(function (r) { r.classList.add('active'); });
+      if (catTab === 'schools' && rows.length) {
+        var gid = rows[0].dataset.school;
+        if (gid && schoolGroups[gid] && !schoolGroups[gid].open) setSchoolGroupOpen(gid, true);
+        scrollCatRow(rows[0]);
+      } else if (catTab === 'people' && pr) {
+        scrollCatRow(pr);
+      }
     }
   }
 
@@ -1375,7 +1524,10 @@
     var node = N[id];
     if (!node) return;
     if (node.type === 'school' && node._cat) node._cat.row.classList.add('hot');
-    else if (node.type === 'person' && catPersonRows[node.id]) catPersonRows[node.id].classList.add('hot');
+    else if (node.type === 'person') {
+      if (catPersonRows[node.id]) catPersonRows[node.id].classList.add('hot');
+      (schoolPersonRows[node.id] || []).forEach(function (r) { r.classList.add('hot'); });
+    }
   }
 
   function chooseNode(id) {
@@ -1394,12 +1546,21 @@
 
   if (el.catalog) {
     el.catalog.classList.toggle('collapsed', catalogCollapsed);
+    if (el.catList) {
+      var cancelRowScroll = function () { el.catList._scrollRow = null; };
+      el.catList.addEventListener('wheel', cancelRowScroll, { passive: true });
+      el.catList.addEventListener('pointerdown', cancelRowScroll, { passive: true });
+      el.catList.addEventListener('touchstart', cancelRowScroll, { passive: true });
+    }
     if (el.catCollapse) el.catCollapse.addEventListener('click', function () { setCatalogCollapsed(true); });
     if (el.catOpen) el.catOpen.addEventListener('click', function () { setCatalogCollapsed(false); });
     if (el.catTabs) {
       el.catTabs.addEventListener('keydown', function (ev) {
         if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
-        showCatTab(catTab === 'people' ? 'schools' : 'people');
+        var keys = ['schools', 'people'];
+        var idx = keys.indexOf(catTab);
+        var next = keys[(idx + (ev.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length];
+        showCatTab(next);
         var on = el.catTabs.querySelector('.cat-tab.active');
         if (on) on.focus();
       });
@@ -1850,8 +2011,11 @@
           return { key: sec.dataset.section, rows: sec.querySelectorAll('.cat-person, .cat-school').length };
         }),
         people: Object.keys(catPersonRows).length,
-        peopleNestedUnderSchool: el.catList.querySelectorAll('.cat-school .cat-person').length,
-        personRows: Object.keys(catPersonRows)
+        peopleNestedUnderSchool: el.catList.querySelectorAll('.cat-sgroup .cat-person').length,
+        personRows: Object.keys(catPersonRows),
+        schoolGroups: Object.keys(schoolGroups).map(function (id) {
+          return { id: id, open: schoolGroups[id].open, people: Object.keys(schoolGroups[id].persons).length };
+        })
       };
     },
     setSection: function (key, open) { setSectionOpen(key, open); },
@@ -1889,7 +2053,12 @@
   // 目录与首帧初始化
   buildCatalog();
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(function () { refreshGroupHeights(); }).catch(function () { });
+    document.fonts.ready.then(function () {
+      refreshGroupHeights();
+      refreshSchoolHeights();
+      resyncCatalogScroll();
+      setTimeout(resyncCatalogScroll, 500);
+    }).catch(function () { });
   }
 
   // 首帧前给一次初始状态
