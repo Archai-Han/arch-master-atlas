@@ -38,22 +38,38 @@
     </div>
   </header>
 
-  <!-- 搜索 -->
-  <div id="search">
-    <input id="searchInput" type="text" autocomplete="off" placeholder="搜索建筑师 / 流派 …" />
-    <div id="searchClear" class="search-clear" title="清除">×</div>
-    <div id="searchResults" class="search-results"></div>
-  </div>
+  <!-- 左侧目录栏 -->
+  <aside id="catalog" aria-label="目录">
+    <div class="cat-head">
+      <div class="cat-title">目录 <span>CATALOG</span></div>
+      <button id="catCollapse" class="cat-icon-btn" title="收起目录">‹</button>
+    </div>
 
-  <!-- 左下角图例 -->
-  <div id="legend">
-    <div class="legend-row"><span class="dot dot-school"></span><span id="legendSchools">流派 · 星云（13）</span></div>
-    <div class="legend-row"><span class="dot dot-person"></span><span id="legendPeople">建筑师 · 恒星（51）</span></div>
-    <div class="legend-row"><span class="line"></span><span id="legendEdges">人物 / 流派之间的关联（284）</span></div>
-  </div>
+    <!-- 搜索（嵌入目录栏） -->
+    <div id="search">
+      <input id="searchInput" type="text" autocomplete="off" placeholder="搜索建筑师 / 流派 …" />
+      <div id="searchClear" class="search-clear" title="清除">×</div>
+      <div id="searchResults" class="search-results"></div>
+    </div>
+
+    <div class="cat-sub">
+      <span id="catCount">13 个流派 · 51 位建筑师</span>
+      <button id="catFoldAll" class="cat-link-btn">收起分组</button>
+    </div>
+
+    <div class="cat-list" id="catList"></div>
+
+    <!-- 图例 -->
+    <div id="legend" class="cat-legend">
+      <div class="legend-row"><span class="dot dot-school"></span><span id="legendSchools">流派 · 星云（13）</span></div>
+      <div class="legend-row"><span class="dot dot-person"></span><span id="legendPeople">建筑师 · 恒星（51）</span></div>
+      <div class="legend-row"><span class="line"></span><span id="legendEdges">人物 / 流派之间的关联（284）</span></div>
+    </div>
+  </aside>
+  <button id="catOpen" class="cat-open" title="展开目录" aria-expanded="false"><span>☰</span> 目录</button>
 
   <!-- 底部提示 -->
-  <div id="hint">左键拖拽旋转 · 滚轮缩放 · 点击星体聚焦，再点一次展开笔记</div>
+  <div id="hint">左键拖拽旋转 · 滚轮缩放 · 点击星云直接展开笔记 · 点击恒星聚焦，再点一次展开</div>
 
   <!-- 选中信息条 -->
   <div id="infobar" class="hidden">
