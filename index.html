@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>建筑大师图鉴 · 思想星河</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='%23FFD700' opacity='0.35'/><circle cx='50' cy='50' r='20' fill='%23FFAA00'/><circle cx='50' cy='50' r='8' fill='%23FFEECC'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- 加载页：复刻 FoldNeb .nebula-loading -->
+  <div id="loading" class="nebula-loading">
+    <div class="nebula-loading-particles"></div>
+    <div class="loading-inner">
+      <div class="loading-title" id="loadingTitle">建筑大师图鉴</div>
+      <div class="loading-sub" id="loadingSub">思想星河 · 正在折叠中</div>
+      <div class="loading-dots"><i></i><i></i><i></i></div>
+    </div>
+  </div>
+
+  <!-- 三维星图 -->
+  <canvas id="scene"></canvas>
+
+  <!-- 顶栏 -->
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-mark">✦</span>
+      <div class="brand-text">
+        <div class="brand-title">建筑大师图鉴 <span class="brand-en">ARCHITECTS' STAR ATLAS</span></div>
+        <div class="brand-sub" id="brandSub">51 位建筑师 · 13 个流派 · 星图互链</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btnReset" class="ghost-btn" title="回到全景视角">重置视角</button>
+    </div>
+  </header>
+
+  <!-- 搜索 -->
+  <div id="search">
+    <input id="searchInput" type="text" autocomplete="off" placeholder="搜索建筑师 / 流派 …" />
+    <div id="searchClear" class="search-clear" title="清除">×</div>
+    <div id="searchResults" class="search-results"></div>
+  </div>
+
+  <!-- 左下角图例 -->
+  <div id="legend">
+    <div class="legend-row"><span class="dot dot-school"></span><span id="legendSchools">流派 · 星云（13）</span></div>
+    <div class="legend-row"><span class="dot dot-person"></span><span id="legendPeople">建筑师 · 恒星（51）</span></div>
+    <div class="legend-row"><span class="line"></span><span id="legendEdges">人物 / 流派之间的关联（284）</span></div>
+  </div>
+
+  <!-- 底部提示 -->
+  <div id="hint">左键拖拽旋转 · 滚轮缩放 · 点击星体聚焦，再点一次展开笔记</div>
+
+  <!-- 选中信息条 -->
+  <div id="infobar" class="hidden">
+    <div class="infobar-main">
+      <div class="infobar-name" id="infobarName">—</div>
+      <div class="infobar-meta" id="infobarMeta">—</div>
+    </div>
+    <button id="infobarBtn" class="gold-btn">展开笔记 →</button>
+  </div>
+
+  <!-- 右侧笔记面板 -->
+  <aside id="panel" aria-hidden="true">
+    <div class="panel-head">
+      <div class="panel-head-top">
+        <div class="panel-kicker" id="panelKicker">建筑师</div>
+        <button id="panelClose" class="close-btn" title="关闭">×</button>
+      </div>
+      <div class="panel-name" id="panelName">—</div>
+      <div class="panel-alias" id="panelAlias"></div>
+      <div class="panel-meta" id="panelMeta"></div>
+      <div class="panel-tags" id="panelTags"></div>
+    </div>
+    <div class="panel-content" id="panelContent"></div>
+  </aside>
+
+  <!-- 轻提示 -->
+  <div id="toast"></div>
+
+  <script src="./vendor/three.min.js"></script>
+  <script src="./vendor/OrbitControls.js"></script>
+  <script src="./js/data.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
