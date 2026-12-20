@@ -790,6 +790,7 @@
   var selectedId = null, hoveredId = null, hoverSet = null, panelOpen = false;
   var camAnim = null;
   var introCam = null;
+  var fitHold = false;   // 自动取景完成后冻结相机，避免视角继续漂移
   var selectedAt = 0;
   var catalogCollapsed = false;
   try { if (localStorage.getItem('arch_atlas_catalog') === '1') catalogCollapsed = true; } catch (e) { }
@@ -992,12 +993,20 @@
     if (dist > 150) dist = 150;
     var dest = _fitCenter.clone().addScaledVector(_fitDir, dist);
     lastFitPanel = willPanel;
-    animateCamera(dest, _fitCenter.clone(), 1300, easeInOutCubic);
+    fitHold = true;
+    animateCamera(dest, _fitCenter.clone(), 1300, easeInOutCubic, function () {
+      // 动画结束后把控制器阻尼残留清掉，并把目标钉死在取景中心
+      controls.target.copy(_fitCenter);
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+    });
   }
 
   function resetView() {
     closePanel(true);
     selectedId = null;
+    fitHold = false;
     setHover(null);
     refreshUI();
     syncUrl();
@@ -1016,6 +1025,7 @@
   function deselectAll() {
     selectedId = null;
     camAnim = null;
+    fitHold = false;
     refreshUI();
     syncUrl();
     controls.autoRotate = true;
@@ -1452,6 +1462,7 @@
   var clock = new THREE.Clock();
   var frames = 0;
   var viewOX = 0;
+  var viewAnim = null;
   var _tick = 0;
   var _lastNow = performance.now();
 
@@ -1470,8 +1481,16 @@
     var sbW = (w > 900 && !catalogCollapsed) ? 276 : 0;
     var pnW = (panelOpen && w > 900) ? 452 : 0;
     var targetOX = (pnW - sbW) / 2;
-    viewOX += (targetOX - viewOX) * 0.12;
-    if (Math.abs(targetOX - viewOX) < 0.2) viewOX = targetOX;
+    // 投影偏移用定时缓动（700ms 内完成，早于取景动画结束），避免取景完成后画面继续横向漂移
+    if (!viewAnim || viewAnim.to !== targetOX) {
+      if (Math.abs(targetOX - viewOX) < 0.05) { viewOX = targetOX; viewAnim = null; }
+      else viewAnim = { from: viewOX, to: targetOX, start: now, dur: 700 };
+    }
+    if (viewAnim) {
+      var vk = clamp((now - viewAnim.start) / viewAnim.dur, 0, 1);
+      viewOX = viewAnim.from + (viewAnim.to - viewAnim.from) * easeOutCubic(vk);
+      if (vk >= 1) { viewOX = viewAnim.to; viewAnim = null; }
+    }
     camera.setViewOffset(w, h, viewOX, 0, w, h);
 
     // 星空 / 星尘
@@ -1524,14 +1543,14 @@
       s.ring.material.opacity = (selS ? 0.85 : (hovS ? 0.8 : 0.55)) * (stS === 'dimmed' ? 0.4 : 1);
       s.ring2.material.opacity = (selS ? 0.5 : 0.22) * (stS === 'dimmed' ? 0.4 : 1);
 
-      // 星云名称：悬停时放大到统一的固定尺寸（SCHOOL_HOVER_H），默认保持各自基础尺寸
-      var targetH = hovS ? SCHOOL_HOVER_H : s.labelBaseH;
+      // 星云名称：悬停或选中时放大到统一的固定尺寸（SCHOOL_HOVER_H），默认保持各自基础尺寸
+      var targetH = (hovS || selS) ? SCHOOL_HOVER_H : s.labelBaseH;
       s.labelH += (targetH - s.labelH) * KSLOW;
       s.label.scale.set(s.labelAspect * s.labelH, s.labelH, 1);
       s.label.position.y = 2.45 + (s.labelH - s.labelBaseH) * 0.42;
       var labOp = stS === 'dimmed' ? 0.26 : 1;
       s.label.material.opacity += (labOp - s.label.material.opacity) * 0.18;
-      var kickOp = hovS ? 0 : (stS === 'dimmed' ? 0.16 : 0.82);
+      var kickOp = (hovS || selS) ? 0 : (stS === 'dimmed' ? 0.16 : 0.82);
       s.kicker.material.opacity += (kickOp - s.kicker.material.opacity) * KSLOW;
     }
 
@@ -1598,8 +1617,8 @@
       p.motesGeo.attributes.position.needsUpdate = true;
       p.motes.material.opacity = (0.4 + Math.sin(t * 2 + p.motePhase) * 0.2) * (dim ? 0.3 : 1);
 
-      // 名称：悬停时放大到统一的固定高度（PERSON_HOVER_H），默认保持基础尺寸
-      var pTargetH = hov ? PERSON_HOVER_H : p.labelBaseH;
+      // 名称：悬停或选中时放大到统一的固定高度（PERSON_HOVER_H），默认保持基础尺寸
+      var pTargetH = (hov || sel) ? PERSON_HOVER_H : p.labelBaseH;
       p.labelH += (pTargetH - p.labelH) * KSLOW;
       p.label.scale.set(p.labelAspect * p.labelH, p.labelH, 1);
       p.label.position.y = 1.12 + (p.labelH - p.labelBaseH) * 0.55;
@@ -1658,8 +1677,11 @@
       controls.target.lerpVectors(camAnim.ft, camAnim.tt, ae);
       if (ak >= 1) { var cb = camAnim.done; camAnim = null; if (cb) cb(); }
     } else if (selectedId) {
-      var node = N[selectedId];
-      controls.target.lerp(node.pos, 0.06);
+      // 自动取景完成后保持机位不动，只有非取景态才缓慢对准选中星体
+      if (!fitHold) {
+        var node = N[selectedId];
+        controls.target.lerp(node.pos, 0.06);
+      }
     } else {
       controls.target.lerp(new THREE.Vector3(0, 0, 0), 0.03);
     }
