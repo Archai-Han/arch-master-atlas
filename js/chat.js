@@ -1485,6 +1485,18 @@
   autoGrow();
   probeBuiltin();
 
+  /* Netlify 免费套餐会在右下角注入「Powered by Netlify」徽标（iframe#nl-badge-frame），
+     检测到就给 body 加 .nf-badge，把「问图鉴」按钮抬高，避免被遮挡。 */
+  function syncNetlifyBadge() {
+    var has = !!(document.getElementById('nl-badge-frame') || document.querySelector('iframe[src*="netlify"]'));
+    if (has !== document.body.classList.contains('nf-badge')) document.body.classList.toggle('nf-badge', has);
+  }
+  syncNetlifyBadge();
+  window.addEventListener('load', syncNetlifyBadge);
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(syncNetlifyBadge).observe(document.documentElement, { childList: true, subtree: true });
+  }
+
   /* 调试 / 测试接口 */
   window.__chat = {
     answer: function (q) { return answer(q, { noCtx: true }); },
