@@ -1216,26 +1216,29 @@
     if (!sec) return;
     sec.open = open == null ? !sec.open : !!open;
     sec.sec.classList.toggle('open', sec.open);
-    sec.sec.style.maxHeight = sec.open ? (sec.inner.scrollHeight + 'px') : '0px';
   }
 
   function refreshGroupHeights() {
     Object.keys(catSections).forEach(function (k) {
       var sec = catSections[k];
-      if (sec.open) {
-        sec.inner.style.minHeight = '0';
-        sec.sec.style.maxHeight = sec.inner.scrollHeight + 'px';
-      }
+      sec.sec.classList.toggle('open', sec.open);
     });
   }
 
+  // 流派分组：手风琴式，同一时刻最多只展开一个
   function setSchoolGroupOpen(id, open) {
     var g = schoolGroups[id];
     if (!g) return;
-    g.open = open == null ? !g.open : !!open;
+    open = open == null ? !g.open : !!open;
+    if (open) {
+      Object.keys(schoolGroups).forEach(function (k) {
+        if (k !== id && schoolGroups[k].open) setSchoolGroupOpen(k, false);
+      });
+    }
+    g.open = open;
     g.group.classList.toggle('open', g.open);
+    g.row.setAttribute('aria-expanded', g.open ? 'true' : 'false');
     g.body.style.maxHeight = g.open ? (g.inner.scrollHeight + 'px') : '0px';
-    updateSchoolFoldLabel();
   }
 
   function refreshSchoolHeights() {
@@ -1248,11 +1251,19 @@
     });
   }
 
-  function updateSchoolFoldLabel() {
-    if (!el.catSchoolFoldAll) return;
-    var ids = Object.keys(schoolGroups);
-    var allOpen = ids.length > 0 && ids.every(function (id) { return schoolGroups[id].open; });
-    el.catSchoolFoldAll.textContent = allOpen ? '收起全部' : '展开全部';
+  // 在流派页签里找到人物所在行：优先保持已展开的分组，否则展开其第一个所属流派
+  function revealPersonInSchools(pid, doScroll) {
+    var rows = schoolPersonRows[pid] || [];
+    if (!rows.length) return null;
+    var target = null, gid = null;
+    for (var i = 0; i < rows.length; i++) {
+      var sid = rows[i].dataset.school;
+      if (schoolGroups[sid] && schoolGroups[sid].open) { target = rows[i]; gid = sid; break; }
+    }
+    if (!target) { target = rows[0]; gid = target.dataset.school; }
+    if (gid && schoolGroups[gid] && !schoolGroups[gid].open) setSchoolGroupOpen(gid, true);
+    if (doScroll) scrollCatRow(target);
+    return target;
   }
 
   // 把目录行滚到可见位置：直接算 scrollTop；在展开动画/字体加载/首帧延迟后反复校正
@@ -1291,13 +1302,7 @@
     var node = N[selectedId];
     if (catTab === 'schools') {
       if (node.type === 'school' && node._cat) scrollCatRow(node._cat.row);
-      else if (node.type === 'person') {
-        var rows = schoolPersonRows[node.id] || [];
-        if (!rows.length) return;
-        var gid = rows[0].dataset.school;
-        if (gid && schoolGroups[gid] && !schoolGroups[gid].open) setSchoolGroupOpen(gid, true);
-        scrollCatRow(rows[0]);
-      }
+      else if (node.type === 'person') revealPersonInSchools(node.id, true);
     } else if (node.type === 'person' && catPersonRows[node.id]) {
       scrollCatRow(catPersonRows[node.id]);
     }
@@ -1320,14 +1325,7 @@
       var node = N[selectedId];
       if (key === 'schools') {
         if (node.type === 'school' && node._cat) scrollCatRow(node._cat.row);
-        else if (node.type === 'person') {
-          var srows = schoolPersonRows[node.id] || [];
-          if (srows.length) {
-            var gid = srows[0].dataset.school;
-            if (gid && schoolGroups[gid] && !schoolGroups[gid].open) setSchoolGroupOpen(gid, true);
-            scrollCatRow(srows[0]);
-          }
-        }
+        else if (node.type === 'person') revealPersonInSchools(node.id, true);
       } else if (node.type === 'person' && catPersonRows[node.id]) {
         scrollCatRow(catPersonRows[node.id]);
       }
@@ -1392,30 +1390,19 @@
       });
     });
 
-    var tools = document.createElement('div');
-    tools.className = 'cat-stools';
-    tools.innerHTML = '<button id="catSchoolFoldAll" class="cat-link-btn" type="button">收起全部</button>';
-    spane.inner.appendChild(tools);
-    el.catSchoolFoldAll = tools.querySelector('#catSchoolFoldAll');
-    el.catSchoolFoldAll.addEventListener('click', function () {
-      var ids = Object.keys(schoolGroups);
-      var allOpen = ids.length > 0 && ids.every(function (id) { return schoolGroups[id].open; });
-      ids.forEach(function (id) { setSchoolGroupOpen(id, !allOpen); });
-      updateSchoolFoldLabel();
-    });
-
     var schoolsSorted = schoolNodes.slice().sort(function (a, b) {
       return (schoolPeople[b.id].length - schoolPeople[a.id].length) || a.name.localeCompare(b.name, 'zh');
     });
     schoolsSorted.forEach(function (s) {
       var people = schoolPeople[s.id];
       var group = document.createElement('div');
-      group.className = 'cat-sgroup open';
+      group.className = 'cat-sgroup';
       group.dataset.id = s.id;
 
       var row = document.createElement('div');
       row.className = 'cat-school';
       row.dataset.id = s.id;
+      row.setAttribute('aria-expanded', 'false');
       row.innerHTML = '<span class="cat-schev" role="button" title="展开 / 收起该流派的建筑师">▸</span><span class="sdot"></span><span class="snm"></span><span class="scnt"></span>';
       row.querySelector('.sdot').style.color = s.color;
       row.querySelector('.snm').textContent = s.name;
@@ -1453,7 +1440,7 @@
       spane.inner.appendChild(group);
 
       s._cat = { row: row };
-      schoolGroups[s.id] = { group: group, row: row, body: body, inner: inner, open: true, persons: rows };
+      schoolGroups[s.id] = { group: group, row: row, body: body, inner: inner, open: false, persons: rows };
     });
     el.catList.appendChild(spane.sec);
 
@@ -1479,7 +1466,6 @@
     }
     refreshSchoolHeights();
     refreshGroupHeights();
-    updateSchoolFoldLabel();
     showCatTab(catTab || 'schools');
     requestAnimationFrame(function () {
       requestAnimationFrame(function () { el.catList.classList.remove('no-anim'); });
@@ -1499,7 +1485,7 @@
     if (!node) return;
     if (node.type === 'school' && node._cat) {
       if (catTab !== 'schools') showCatTab('schools');
-      if (schoolGroups[node.id] && !schoolGroups[node.id].open) setSchoolGroupOpen(node.id, true);
+      if (schoolGroups[node.id]) setSchoolGroupOpen(node.id, true);
       node._cat.row.classList.add('active');
       scrollCatRow(node._cat.row);
     } else if (node.type === 'person') {
@@ -1508,9 +1494,7 @@
       var rows = schoolPersonRows[node.id] || [];
       rows.forEach(function (r) { r.classList.add('active'); });
       if (catTab === 'schools' && rows.length) {
-        var gid = rows[0].dataset.school;
-        if (gid && schoolGroups[gid] && !schoolGroups[gid].open) setSchoolGroupOpen(gid, true);
-        scrollCatRow(rows[0]);
+        revealPersonInSchools(node.id, true);
       } else if (catTab === 'people' && pr) {
         scrollCatRow(pr);
       }

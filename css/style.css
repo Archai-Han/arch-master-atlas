@@ -101,14 +101,13 @@ body{-webkit-font-smoothing:antialiased}
 .cat-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 10px;position:relative;z-index:1;scrollbar-width:thin;scrollbar-color:rgba(255,215,0,.22) transparent}
 .cat-list::-webkit-scrollbar{width:5px}
 .cat-list::-webkit-scrollbar-thumb{background:rgba(255,215,0,.2);border-radius:3px}
-.cat-pane{overflow:hidden;max-height:0;transition:max-height .3s ease}
+/* 页签面板切换：直接显隐（高度随内部流派分组展开/收起自适应） */
+.cat-pane{display:none}
+.cat-pane.open{display:block}
 .cat-pane-inner{padding:2px 0 5px}
 /* 构建目录时禁用高度过渡，保证 scrollHeight 一次量准（之后移除该类恢复动画） */
-.cat-list.no-anim .cat-pane,.cat-list.no-anim .cat-sbody{transition:none !important}
+.cat-list.no-anim .cat-sbody{transition:none !important}
 /* 流派分组：展开后列出该流派包含的建筑大师 */
-.cat-stools{display:flex;justify-content:flex-end;padding:1px 6px 2px}
-.cat-link-btn{border:none;background:none;color:rgba(255,215,0,.68);font-size:10px;cursor:pointer;padding:2px 4px;font-family:var(--sans);letter-spacing:.05em}
-.cat-link-btn:hover{color:var(--gold)}
 .cat-sgroup{margin-bottom:1px}
 .cat-sgroup + .cat-sgroup{border-top:1px solid rgba(255,255,255,.035)}
 .cat-schev{width:10px;height:16px;flex:none;display:flex;align-items:center;justify-content:center;color:#8a9cbe;font-size:10px;transition:transform .25s ease,color .15s;cursor:pointer;margin-left:-2px}
