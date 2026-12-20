@@ -915,15 +915,84 @@
     selectedAt = performance.now();
   }
 
-  function focusNode(node) {
-    var p = node.pos.clone();
-    var dist = node.type === 'school' ? (panelOpen ? 16.5 : 14.5) : (panelOpen ? 9.2 : 8.2);
-    _dir.subVectors(camera.position, p);
-    if (_dir.lengthSq() < 0.0001) _dir.set(0, 0.5, 1);
-    _dir.normalize();
-    var dest = p.clone().addScaledVector(_dir, dist);
-    dest.y += node.type === 'school' ? 2.8 : 1.4;
-    animateCamera(dest, p, 1250, easeInOutCubic);
+  // 点击星体时：把该星体与所有与它直接相连的星体一起框进可见区域
+  var lastFitPanel = false;
+  var _fitCam = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+  var _fitV = new THREE.Vector3();
+  var _fitCenter = new THREE.Vector3();
+  var _fitDir = new THREE.Vector3();
+  function relatedIds(node) {
+    var ids = [node.id];
+    if (adj[node.id]) {
+      Object.keys(adj[node.id]).forEach(function (id) { if (N[id]) ids.push(id); });
+    }
+    return ids;
+  }
+  // 在给定朝向与视口留白下，用二分法求「刚好框住全部点」的相机距离
+  function fitDistance(pts, center, dir, willPanel) {
+    var w = window.innerWidth, h = window.innerHeight;
+    var sbW = 0, pnW = 0;
+    if (w > 900) {
+      if (!catalogCollapsed) sbW = 276;
+      if (willPanel) pnW = 452;
+    }
+    var vx = (pnW - sbW) / 2;
+    _fitCam.fov = camera.fov;
+    _fitCam.setViewOffset(w, h, vx, 0, w, h);
+    var xLim = Math.max(0.12, (w - sbW - pnW) / w) * 0.88;
+    var yLim = Math.max(0.12, (h - 150) / h) * 0.92;
+    function fits(d) {
+      _fitCam.position.copy(center).addScaledVector(dir, d);
+      _fitCam.up.set(0, 1, 0);
+      _fitCam.lookAt(center);
+      _fitCam.updateMatrixWorld(true);
+      for (var i = 0; i < pts.length; i++) {
+        _fitV.copy(pts[i]).project(_fitCam);
+        if (_fitV.z < -1 || _fitV.z > 1) return false;
+        if (Math.abs(_fitV.x) > xLim || Math.abs(_fitV.y) > yLim) return false;
+      }
+      return true;
+    }
+    var lo = 2, hi = 160;
+    if (fits(lo)) return lo;
+    for (var it = 0; it < 26; it++) {
+      var mid = (lo + hi) * 0.5;
+      if (fits(mid)) hi = mid; else lo = mid;
+    }
+    return hi;
+  }
+  function focusNode(node, opts) {
+    var willPanel = panelOpen || !!(opts && opts.panel);
+    var ids = relatedIds(node);
+    // 包围盒中心 + 各星体的可见范围（星芒 / 名称）一并纳入取景
+    var minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    ids.forEach(function (id) {
+      var p = N[id].pos;
+      if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+      if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
+    });
+    _fitCenter.set((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
+    _fitDir.subVectors(camera.position, _fitCenter);
+    if (_fitDir.lengthSq() < 0.0001) _fitDir.set(0.2, 0.45, 1);
+    _fitDir.normalize();
+    var pts = [];
+    ids.forEach(function (id) {
+      var n = N[id], p = n.pos;
+      var isSchool = n.type === 'school';
+      var r = isSchool ? 4.6 : 1.5;
+      var top = isSchool ? 3.4 : 1.9;
+      pts.push(new THREE.Vector3(p.x + r, p.y, p.z), new THREE.Vector3(p.x - r, p.y, p.z));
+      pts.push(new THREE.Vector3(p.x, p.y, p.z + r), new THREE.Vector3(p.x, p.y, p.z - r));
+      pts.push(new THREE.Vector3(p.x, p.y + top, p.z), new THREE.Vector3(p.x, p.y - r, p.z));
+    });
+    var dist = fitDistance(pts, _fitCenter, _fitDir, willPanel);
+    var minD = node.type === 'school' ? 13 : 6.5;
+    if (dist < minD) dist = minD;
+    if (dist > 150) dist = 150;
+    var dest = _fitCenter.clone().addScaledVector(_fitDir, dist);
+    lastFitPanel = willPanel;
+    animateCamera(dest, _fitCenter.clone(), 1300, easeInOutCubic);
   }
 
   function resetView() {
@@ -938,14 +1007,15 @@
     });
   }
 
-  function selectNode(node, focus) {
+  function selectNode(node, focus, opts) {
     selectedId = node.id;
     refreshUI();
-    if (focus !== false) focusNode(node);
+    if (focus !== false) focusNode(node, opts);
   }
 
   function deselectAll() {
     selectedId = null;
+    camAnim = null;
     refreshUI();
     syncUrl();
     controls.autoRotate = true;
@@ -1042,19 +1112,24 @@
     el.infobar.classList.remove('show');
     el.hint.classList.add('fade');
     selectedAt = performance.now();
+    // 面板打开后可见区域变窄，重新取景以框住选中星体及其关联星体
+    if (selectedId === node.id && !lastFitPanel) focusNode(node);
   }
 
   function closePanel(silent) {
     panelOpen = false;
     el.panel.classList.remove('open');
     el.panel.setAttribute('aria-hidden', 'true');
-    if (!silent && selectedId) refreshUI();
+    if (!silent && selectedId) {
+      refreshUI();
+      focusNode(N[selectedId]);
+    }
   }
 
   function jumpTo(name) {
     var node = N[name];
     if (!node) { showToast('「' + name + '」未纳入本站图谱'); return; }
-    selectNode(node, true);
+    selectNode(node, true, { panel: panelOpen });
     if (panelOpen) {
       fillPanel(node);
       el.panelContent.scrollTop = 0;
@@ -1193,7 +1268,7 @@
   function chooseNode(id) {
     var n = N[id];
     if (!n) return;
-    selectNode(n, true);
+    selectNode(n, true, { panel: true });
     openPanel(n);
     if (n.type === 'school' && n._cat) setGroupOpen(n, true);
   }
@@ -1270,22 +1345,22 @@
       if (selectedId) deselectAll();
       return;
     }
-    // 星云（流派）：点击即展开右侧详情
+    // 星云（流派）：点击即展开右侧详情，并取景框住所有与它相连的星体
     if (n.type === 'school') {
-      if (selectedId !== n.id) selectNode(n, true);
-      else if (!panelOpen) selectNode(n, true);
-      if (panelOpen) { fillPanel(n); if (n._cat) setGroupOpen(n, true); }
+      selectNode(n, true, { panel: true });
+      if (panelOpen) { fillPanel(n); }
       else openPanel(n);
       if (n._cat) setGroupOpen(n, true);
       return;
     }
     // 恒星（人物）：第一次点击聚焦，再点一次展开笔记
-    if (!selectedId) { selectNode(n); return; }
+    if (!selectedId) { selectNode(n, true, { panel: false }); return; }
     if (selectedId === n.id) {
       if (!panelOpen) openPanel(n);
+      else focusNode(n);
       return;
     }
-    selectNode(n, true);
+    selectNode(n, true, { panel: panelOpen });
     if (panelOpen) fillPanel(n);
   });
   canvas.addEventListener('pointerleave', function () {
