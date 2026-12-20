@@ -52,9 +52,10 @@
       <div id="searchResults" class="search-results"></div>
     </div>
 
-    <div class="cat-sub">
-      <span id="catCount">13 个流派 · 51 位建筑师</span>
-      <button id="catFoldAll" class="cat-link-btn">收起分组</button>
+    <!-- 分类页签：建筑大师 / 流派 -->
+    <div class="cat-tabs" id="catTabs" role="tablist" aria-label="目录分类">
+      <button class="cat-tab active" data-tab="people" role="tab" aria-selected="true">建筑大师<span class="tab-n" id="tabPeopleN">51</span></button>
+      <button class="cat-tab" data-tab="schools" role="tab" aria-selected="false">流派<span class="tab-n" id="tabSchoolsN">13</span></button>
     </div>
 
     <div class="cat-list" id="catList"></div>

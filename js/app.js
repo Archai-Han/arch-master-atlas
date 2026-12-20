@@ -445,55 +445,95 @@
     return new THREE.Points(geo, mat);
   }
 
-  // 星云环带粒子：复刻 O6 的 x()
-  function ringCloud(color, count, rMin, rMax, tint, psize) {
+  // 星云环带粒子：复刻 O6 的 x()，提高亮度与密度，让星云光效更明显
+  function ringCloud(color, count, rMin, rMax, tint, psize, opt) {
+    opt = opt || {};
     var pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
-    var g = new THREE.Color(color);
+    var g = new THREE.Color(color), w = new THREE.Color('#ffffff');
+    var spreadK = opt.spread == null ? 0.2 : opt.spread;
+    var white = opt.white == null ? 0.04 : opt.white;
+    var bright = opt.bright == null ? 1 : opt.bright;
     for (var i = 0; i < count; i++) {
       var ang = Math.random() * Math.PI * 2;
       var r = rMin + Math.random() * (rMax - rMin);
-      var spread = (rMax - rMin) * 0.2;
+      var spread = (rMax - rMin) * spreadK;
       pos[i * 3] = Math.cos(ang) * r + (Math.random() - 0.5) * 0.3;
       pos[i * 3 + 1] = (Math.random() - 0.5) * spread;
       pos[i * 3 + 2] = Math.sin(ang) * r + (Math.random() - 0.5) * 0.3;
       var O = (r - rMin) / Math.max(rMax - rMin, 0.01);
       var k = (Math.random() - 0.5) * 0.15;
-      col[i * 3] = Math.min(1, g.r * tint * (1 - O * 0.6) + k);
-      col[i * 3 + 1] = Math.min(1, g.g * tint * (1 - O * 0.6) + k * 0.5);
-      col[i * 3 + 2] = Math.min(1, g.b * tint * (1 - O * 0.6) + k * 0.3);
+      var b = bright * (0.72 + Math.random() * 0.5) * (1 - O * 0.42);
+      var t = tint * (1 - O * 0.45) + 0.06;
+      var mix = Math.random() < white ? (0.45 + Math.random() * 0.5) : 0;
+      col[i * 3] = Math.min(1, g.r * t * b * (1 - mix) + w.r * mix + k);
+      col[i * 3 + 1] = Math.min(1, g.g * t * b * (1 - mix) + w.g * mix + k * 0.5);
+      col[i * 3 + 2] = Math.min(1, g.b * t * b * (1 - mix) + w.b * mix + k * 0.3);
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     var mat = new THREE.PointsMaterial({
-      size: psize * 1.35, map: softDotTexture(), vertexColors: true, transparent: true, opacity: 0.5,
-      depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+      size: psize * 1.35, map: softDotTexture(), vertexColors: true, transparent: true,
+      opacity: opt.opacity == null ? 0.55 : opt.opacity,
+      depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, toneMapped: false
     });
     return new THREE.Points(geo, mat);
   }
 
-  // 星云尘埃球：复刻 T6（每个流派 500 颗暗色尘埃，随星云呼吸）
-  function districtDust(color, radius) {
-    var count = 500;
+  // 星云周围星屑：围绕整朵星云的三维球壳微粒（比环带更疏、更亮，用于闪烁与外围晕）
+  function nebulaMotes(color, count, rMin, rMax, psize, opt) {
+    opt = opt || {};
     var pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
-    var d = new THREE.Color(color);
+    var g = new THREE.Color(color), w = new THREE.Color('#ffffff');
+    var squash = opt.squash == null ? 0.58 : opt.squash;
+    var bright = opt.bright == null ? 1 : opt.bright;
+    var white = opt.white == null ? 0.18 : opt.white;
     for (var i = 0; i < count; i++) {
-      var g = Math.random() * Math.PI * 2, x = Math.acos(2 * Math.random() - 1);
-      var b = radius * (0.2 + Math.random() * 1.6);
-      pos[i * 3] = Math.sin(x) * Math.cos(g) * b;
-      pos[i * 3 + 1] = Math.sin(x) * Math.sin(g) * b * 0.5;
-      pos[i * 3 + 2] = Math.cos(x) * b;
-      var S = Math.random() * 0.5;
-      col[i * 3] = d.r * 0.18 * (1 - S);
-      col[i * 3 + 1] = d.g * 0.18 * (1 - S);
-      col[i * 3 + 2] = d.b * 0.18 * (1 - S);
+      var th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+      var r = rMin + Math.pow(Math.random(), 0.7) * (rMax - rMin);
+      pos[i * 3] = Math.sin(ph) * Math.cos(th) * r;
+      pos[i * 3 + 1] = Math.cos(ph) * r * squash;
+      pos[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
+      var mix = Math.random() < white ? (0.5 + Math.random() * 0.5) : 0;
+      var b = bright * (0.62 + Math.random() * 0.5);
+      col[i * 3] = Math.min(1, g.r * b * (1 - mix) + w.r * mix);
+      col[i * 3 + 1] = Math.min(1, g.g * b * (1 - mix) + w.g * mix);
+      col[i * 3 + 2] = Math.min(1, g.b * b * (1 - mix) + w.b * mix);
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     var mat = new THREE.PointsMaterial({
-      size: 0.115, map: softDotTexture(), vertexColors: true, transparent: true, opacity: 0.08,
-      depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+      size: psize * 1.35, map: softDotTexture(), vertexColors: true, transparent: true,
+      opacity: opt.opacity == null ? 0.45 : opt.opacity,
+      depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, toneMapped: false
+    });
+    return new THREE.Points(geo, mat);
+  }
+
+  // 星云尘埃球：复刻 T6（每个流派暗色尘埃，随星云呼吸；已加密加亮）
+  function districtDust(color, radius) {
+    var count = 900;
+    var pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
+    var d = new THREE.Color(color);
+    for (var i = 0; i < count; i++) {
+      var g = Math.random() * Math.PI * 2, x = Math.acos(2 * Math.random() - 1);
+      var b = radius * (0.15 + Math.pow(Math.random(), 0.85) * 1.65);
+      pos[i * 3] = Math.sin(x) * Math.cos(g) * b;
+      pos[i * 3 + 1] = Math.sin(x) * Math.sin(g) * b * 0.5;
+      pos[i * 3 + 2] = Math.cos(x) * b;
+      var S = Math.random() * 0.5;
+      var db = 0.34 * (1 - S);
+      col[i * 3] = Math.min(1, d.r * db);
+      col[i * 3 + 1] = Math.min(1, d.g * db);
+      col[i * 3 + 2] = Math.min(1, d.b * db);
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    var mat = new THREE.PointsMaterial({
+      size: 0.15, map: softDotTexture(), vertexColors: true, transparent: true, opacity: 0.15,
+      depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, toneMapped: false
     });
     return new THREE.Points(geo, mat);
   }
@@ -505,14 +545,25 @@
     var color = node.color;
     var radius = 3.2 + (schoolCount[node.id] || 1) * 0.17;
 
-    // 三层环带粒子（400 / 600 / 500，复刻 O6）
-    var core = ringCloud(color, 400, 0.2, radius * 0.5, 0.6, 0.12);
-    var mid = ringCloud(color, 600, radius * 0.3, radius * 0.8, 0.35, 0.09);
-    var outer = ringCloud(color, 500, radius * 0.6, radius * 1.1, 0.15, 0.07);
-    core.material.opacity = 0.5; mid.material.opacity = 0.3; outer.material.opacity = 0.15;
-    grp.add(core); grp.add(mid); grp.add(outer);
+    // 大团柔光：给星云垫一层可见的气体光晕，让星云本体与粒子更醒目
+    var haloWide = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDotTexture(), color: lighten(color, .12), transparent: true, opacity: 0.17, blending: THREE.AdditiveBlending, depthWrite: false }));
+    haloWide.material.toneMapped = false;
+    haloWide.scale.set(radius * 3.4, radius * 2.5, 1);
+    grp.add(haloWide);
+    var haloInner = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDotTexture(), color: lighten(color, .3), transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
+    haloInner.material.toneMapped = false;
+    haloInner.scale.set(radius * 1.75, radius * 1.35, 1);
+    grp.add(haloInner);
 
-    // 星云尘埃（T6：500 颗，半径 .2—1.8 倍）
+    // 多层环带粒子 + 星屑 + 外围微尘：加密并提亮（760 / 1000 / 900 / 340 / 520）
+    var core = ringCloud(color, 760, 0.18, radius * 0.5, 1.0, 0.2, { opacity: 0.62, white: 0.05 });
+    var mid = ringCloud(color, 1000, radius * 0.3, radius * 0.85, 0.72, 0.15, { opacity: 0.44, white: 0.05 });
+    var outer = ringCloud(color, 900, radius * 0.6, radius * 1.25, 0.42, 0.12, { opacity: 0.28, white: 0.06, spread: 0.3 });
+    var sparks = ringCloud(color, 340, radius * 0.35, radius * 1.3, 0.9, 0.32, { opacity: 0.78, white: 0.55, spread: 0.55 });
+    var aura = nebulaMotes(color, 520, radius * 0.95, radius * 2.2, 0.19, { opacity: 0.34, white: 0.22, bright: 0.95 });
+    grp.add(core); grp.add(mid); grp.add(outer); grp.add(sparks); grp.add(aura);
+
+    // 星云尘埃（T6：900 颗，半径 .15—1.8 倍）
     var dustPts = districtDust(color, radius);
     grp.add(dustPts);
 
@@ -569,13 +620,17 @@
     node.label = label;
     node.kicker = kicker;
     node.dustPts = dustPts;
+    node.haloWide = haloWide; node.haloInner = haloInner;
+    node.auraW = radius * 3.4; node.auraH = radius * 2.5;
     node.labelBaseH = SCHOOL_BASE_H;
     node.labelH = SCHOOL_BASE_H;
     node.labelAspect = label.userData.aspect;
     node.clouds = [
-      { obj: core, speed: 0.02, base: 0.5, amp: 0.08, freq: 0.6, phase: node.pos.x },
-      { obj: mid, speed: -0.015, base: 0.3, amp: 0.06, freq: 0.4, phase: node.pos.z },
-      { obj: outer, speed: 0.008, base: 0.15, amp: 0.04, freq: 0.3, phase: node.pos.x + node.pos.z }
+      { obj: core, speed: 0.02, base: 0.62, amp: 0.1, freq: 0.6, phase: node.pos.x },
+      { obj: mid, speed: -0.016, base: 0.44, amp: 0.08, freq: 0.45, phase: node.pos.z },
+      { obj: outer, speed: 0.01, base: 0.28, amp: 0.065, freq: 0.35, phase: node.pos.x + node.pos.z },
+      { obj: sparks, speed: -0.028, base: 0.78, amp: 0.2, freq: 1.25, phase: node.pos.z * 2.1 },
+      { obj: aura, speed: 0.006, base: 0.34, amp: 0.1, freq: 0.5, phase: node.pos.x * 1.7 }
     ];
     node.baseGlow = 0.55;
     scene.add(grp);
@@ -820,8 +875,9 @@
     catList: document.getElementById('catList'),
     catCollapse: document.getElementById('catCollapse'),
     catOpen: document.getElementById('catOpen'),
-    catFoldAll: document.getElementById('catFoldAll'),
-    catCount: document.getElementById('catCount')
+    catTabs: document.getElementById('catTabs'),
+    tabPeopleN: document.getElementById('tabPeopleN'),
+    tabSchoolsN: document.getElementById('tabSchoolsN')
   };
 
   function metaLine(node) {
@@ -1144,105 +1200,153 @@
       fillPanel(node);
       el.panelContent.scrollTop = 0;
     }
-    if (node.type === 'school' && node._cat) setGroupOpen(node, true);
   }
 
   /* ---------------------------------------------------------
-     6. 左侧目录栏
+     6. 左侧目录栏：建筑大师 / 流派 两个独立页签
      --------------------------------------------------------- */
-  function setGroupOpen(s, open) {
-    if (!s || !s._cat) return;
-    var openNow = open == null ? !s._cat.group.classList.contains('open') : !!open;
-    s._cat.group.classList.toggle('open', openNow);
-    s._cat.kids.style.maxHeight = openNow ? (s._cat.inner.scrollHeight + 'px') : '0px';
-    updateCatFoldLabel();
+  var catSections = {};    // 'people' | 'schools' -> { sec, inner, open }
+  var catPersonRows = {};  // 人物 id -> 行元素
+  var catTab = 'people';   // 当前页签：people | schools
+
+  function setSectionOpen(key, open) {
+    var sec = catSections[key];
+    if (!sec) return;
+    sec.open = open == null ? !sec.open : !!open;
+    sec.sec.classList.toggle('open', sec.open);
+    sec.sec.style.maxHeight = sec.open ? (sec.inner.scrollHeight + 'px') : '0px';
   }
 
   function refreshGroupHeights() {
-    schoolNodes.forEach(function (s) {
-      if (s._cat && s._cat.group.classList.contains('open')) {
-        s._cat.inner.style.minHeight = '0';
-        s._cat.kids.style.maxHeight = s._cat.inner.scrollHeight + 'px';
+    Object.keys(catSections).forEach(function (k) {
+      var sec = catSections[k];
+      if (sec.open) {
+        sec.inner.style.minHeight = '0';
+        sec.sec.style.maxHeight = sec.inner.scrollHeight + 'px';
       }
     });
+  }
+
+  // 把目录行滚到可见位置：直接算 scrollTop，并在展开动画结束后再校正几次（避免动画中窗口高度未展开导致滚动被夹住）
+  function scrollCatRow(row) {
+    if (!row || !el.catList) return;
+    var list = el.catList;
+    function fix() {
+      var top = row.offsetTop, bottom = top + row.offsetHeight;
+      var st = list.scrollTop, ch = list.clientHeight;
+      if (!ch) return;
+      if (top < st) list.scrollTop = Math.max(0, top - 10);
+      else if (bottom > st + ch) list.scrollTop = bottom - ch + 10;
+    }
+    fix();
+    [70, 220, 420].forEach(function (ms) { setTimeout(fix, ms); });
+  }
+
+  function showCatTab(key) {
+    if (!catSections[key]) return;
+    catTab = key;
+    Object.keys(catSections).forEach(function (k) { setSectionOpen(k, k === key); });
+    if (el.catTabs) {
+      Array.prototype.forEach.call(el.catTabs.querySelectorAll('.cat-tab'), function (btn) {
+        var on = btn.dataset.tab === key;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
+    if (el.catList) el.catList.scrollTop = 0;
+    // 若当前选中的节点正好属于这个页签，滚动到它（不强制切回）
+    if (selectedId && N[selectedId]) {
+      var node = N[selectedId];
+      if (node.type === 'school' && key === 'schools' && node._cat) scrollCatRow(node._cat.row);
+      else if (node.type === 'person' && key === 'people' && catPersonRows[node.id]) scrollCatRow(catPersonRows[node.id]);
+    }
+  }
+
+  function makeCatPane(key) {
+    var sec = document.createElement('div');
+    sec.className = 'cat-pane';
+    sec.dataset.section = key;
+    var inner = document.createElement('div');
+    inner.className = 'cat-pane-inner';
+    sec.appendChild(inner);
+    catSections[key] = { sec: sec, inner: inner, open: false };
+    return catSections[key];
   }
 
   function buildCatalog() {
     if (!el.catList) return;
-    var groups = {};
-    schoolNodes.forEach(function (s) { groups[s.id] = []; });
-    peopleNodes.forEach(function (p) {
-      var key = p.primary && groups[p.primary] ? p.primary : (schoolNodes[0] && schoolNodes[0].id);
-      if (key && groups[key]) groups[key].push(p);
-    });
-    // 按归属人数降序排流派
-    var ordered = schoolNodes.slice().sort(function (a, b) {
-      return (groups[b.id].length - groups[a.id].length) || a.name.localeCompare(b.name, 'zh');
-    });
     el.catList.innerHTML = '';
-    ordered.forEach(function (s) {
-      var group = document.createElement('div');
-      group.className = 'cat-group';
-      group.dataset.id = s.id;
+    catSections = {};
+    catPersonRows = {};
+    if (el.tabPeopleN) el.tabPeopleN.textContent = peopleNodes.length;
+    if (el.tabSchoolsN) el.tabSchoolsN.textContent = schoolNodes.length;
 
+    // —— 页签一：建筑大师（按出生年份排列） ——
+    var ppane = makeCatPane('people');
+    var peopleSorted = peopleNodes.slice().sort(function (a, b) {
+      var ya = parseInt((a.data.born || '').slice(0, 4), 10) || 9999;
+      var yb = parseInt((b.data.born || '').slice(0, 4), 10) || 9999;
+      return (ya - yb) || a.name.localeCompare(b.name, 'zh');
+    });
+    peopleSorted.forEach(function (p) {
+      var pr = document.createElement('div');
+      pr.className = 'cat-person';
+      pr.dataset.id = p.id;
+      pr.innerHTML = '<span class="pdot"></span><span class="pnm"></span><span class="pyr"></span>';
+      pr.querySelector('.pdot').style.background = p.starColor;
+      pr.querySelector('.pdot').style.color = p.starColor;
+      pr.querySelector('.pnm').textContent = p.name;
+      pr.querySelector('.pyr').textContent = (p.data.born || '').slice(0, 4);
+      pr.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        chooseNode(p.id);
+      });
+      pr.addEventListener('mouseenter', function () { setHover(p.id); });
+      pr.addEventListener('mouseleave', function () { if (hoveredId === p.id) setHover(null); });
+      catPersonRows[p.id] = pr;
+      ppane.inner.appendChild(pr);
+    });
+    el.catList.appendChild(ppane.sec);
+
+    // —— 页签二：流派（按关联的建筑大师人数排列） ——
+    var spane = makeCatPane('schools');
+    var schoolRel = {};
+    schoolNodes.forEach(function (s) {
+      var nb = adj[s.id] || {};
+      schoolRel[s.id] = Object.keys(nb).filter(function (k) { return N[k] && N[k].type === 'person'; }).length;
+    });
+    var schoolsSorted = schoolNodes.slice().sort(function (a, b) {
+      return (schoolRel[b.id] - schoolRel[a.id]) || a.name.localeCompare(b.name, 'zh');
+    });
+    schoolsSorted.forEach(function (s) {
       var row = document.createElement('div');
       row.className = 'cat-school';
       row.dataset.id = s.id;
-      row.innerHTML = '<span class="sdot"></span><span class="snm"></span><span class="scnt"></span><span class="schev">▸</span>';
+      row.innerHTML = '<span class="sdot"></span><span class="snm"></span><span class="scnt"></span>';
       row.querySelector('.sdot').style.color = s.color;
       row.querySelector('.snm').textContent = s.name;
-      row.querySelector('.scnt').textContent = groups[s.id].length;
+      row.querySelector('.scnt').textContent = schoolRel[s.id] + ' 位';
+      row.title = s.name + ' · 关联建筑师 ' + schoolRel[s.id] + ' 位';
       row.addEventListener('click', function () { chooseNode(s.id); });
       row.addEventListener('mouseenter', function () { setHover(s.id); });
       row.addEventListener('mouseleave', function () { if (hoveredId === s.id) setHover(null); });
-      group.appendChild(row);
-
-      var kids = document.createElement('div');
-      kids.className = 'cat-kids';
-      var inner = document.createElement('div');
-      inner.className = 'cat-kids-inner';
-      if (!groups[s.id].length) {
-        var em = document.createElement('div'); em.className = 'cat-empty'; em.textContent = '暂无主属建筑师';
-        inner.appendChild(em);
-      }
-      groups[s.id].forEach(function (p) {
-        var pr = document.createElement('div');
-        pr.className = 'cat-person';
-        pr.dataset.id = p.id;
-        pr.innerHTML = '<span class="pdot"></span><span class="pnm"></span><span class="pyr"></span>';
-        pr.querySelector('.pdot').style.background = p.starColor;
-        pr.querySelector('.pnm').textContent = p.name;
-        pr.querySelector('.pyr').textContent = (p.data.born || '').slice(0, 4);
-        pr.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          chooseNode(p.id);
-        });
-        pr.addEventListener('mouseenter', function () { setHover(p.id); });
-        pr.addEventListener('mouseleave', function () { if (hoveredId === p.id) setHover(null); });
-        inner.appendChild(pr);
-      });
-      kids.appendChild(inner);
-      group.appendChild(kids);
-      el.catList.appendChild(group);
-
-      s._cat = { group: group, row: row, kids: kids, inner: inner, personRows: {} };
-      groups[s.id].forEach(function (p) { s._cat.personRows[p.id] = inner.querySelector('.cat-person[data-id="' + cssEsc(p.id) + '"]'); });
-      setGroupOpen(s, true);
+      s._cat = { row: row };
+      spane.inner.appendChild(row);
     });
-    refreshGroupHeights();
-    updateCatFoldLabel();
-    if (el.catCount) el.catCount.textContent = schoolNodes.length + ' 个流派 · ' + peopleNodes.length + ' 位建筑师';
+    el.catList.appendChild(spane.sec);
+
+    if (el.catTabs && !el.catTabs._bound) {
+      el.catTabs._bound = true;
+      Array.prototype.forEach.call(el.catTabs.querySelectorAll('.cat-tab'), function (btn) {
+        btn.addEventListener('click', function () { showCatTab(btn.dataset.tab); });
+      });
+    }
+    showCatTab(catTab || 'people');
   }
 
   function cssEsc(s) {
     if (window.CSS && CSS.escape) return CSS.escape(s);
     return String(s).replace(/["\\]/g, '\\$&');
-  }
-
-  function updateCatFoldLabel() {
-    if (!el.catFoldAll) return;
-    var anyOpen = schoolNodes.some(function (s) { return s._cat && s._cat.group.classList.contains('open'); });
-    el.catFoldAll.textContent = anyOpen ? '收起分组' : '展开分组';
   }
 
   function updateCatalog() {
@@ -1252,13 +1356,15 @@
     var node = N[selectedId];
     if (!node) return;
     if (node.type === 'school' && node._cat) {
+      if (catTab !== 'schools') showCatTab('schools');
       node._cat.row.classList.add('active');
-      node._cat.row.scrollIntoView({ block: 'nearest' });
-    } else if (node.type === 'person' && node.primary && N[node.primary] && N[node.primary]._cat) {
-      var pc = N[node.primary]._cat;
-      if (!pc.group.classList.contains('open')) setGroupOpen(N[node.primary], true);
-      var pr = pc.personRows[node.id];
-      if (pr) { pr.classList.add('active'); pr.scrollIntoView({ block: 'nearest' }); }
+      scrollCatRow(node._cat.row);
+    } else if (node.type === 'person') {
+      var pr = catPersonRows[node.id];
+      if (!pr) return;
+      if (catTab !== 'people') showCatTab('people');
+      pr.classList.add('active');
+      scrollCatRow(pr);
     }
   }
 
@@ -1269,10 +1375,7 @@
     var node = N[id];
     if (!node) return;
     if (node.type === 'school' && node._cat) node._cat.row.classList.add('hot');
-    else if (node.type === 'person' && node.primary && N[node.primary] && N[node.primary]._cat) {
-      var pr = N[node.primary]._cat.personRows[node.id];
-      if (pr) pr.classList.add('hot');
-    }
+    else if (node.type === 'person' && catPersonRows[node.id]) catPersonRows[node.id].classList.add('hot');
   }
 
   function chooseNode(id) {
@@ -1280,7 +1383,6 @@
     if (!n) return;
     selectNode(n, true, { panel: true });
     openPanel(n);
-    if (n.type === 'school' && n._cat) setGroupOpen(n, true);
   }
 
   function setCatalogCollapsed(v) {
@@ -1294,11 +1396,14 @@
     el.catalog.classList.toggle('collapsed', catalogCollapsed);
     if (el.catCollapse) el.catCollapse.addEventListener('click', function () { setCatalogCollapsed(true); });
     if (el.catOpen) el.catOpen.addEventListener('click', function () { setCatalogCollapsed(false); });
-    if (el.catFoldAll) el.catFoldAll.addEventListener('click', function () {
-      var anyOpen = schoolNodes.some(function (s) { return s._cat && s._cat.group.classList.contains('open'); });
-      schoolNodes.forEach(function (s) { setGroupOpen(s, !anyOpen); });
-      updateCatFoldLabel();
-    });
+    if (el.catTabs) {
+      el.catTabs.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+        showCatTab(catTab === 'people' ? 'schools' : 'people');
+        var on = el.catTabs.querySelector('.cat-tab.active');
+        if (on) on.focus();
+      });
+    }
   }
 
   /* ---------------------------------------------------------
@@ -1360,7 +1465,6 @@
       selectNode(n, true, { panel: true });
       if (panelOpen) { fillPanel(n); }
       else openPanel(n);
-      if (n._cat) setGroupOpen(n, true);
       return;
     }
     // 恒星（人物）：第一次点击聚焦，再点一次展开笔记
@@ -1528,10 +1632,15 @@
         cl.obj.material.opacity = (cl.base + Math.sin(t * cl.freq + cl.phase) * cl.amp) * mult;
       }
       // 星云尘埃（T6）
-      s.dustPts.material.opacity = (0.08 + Math.sin(t * 0.4 + s.pos.x) * 0.015) * mult;
+      s.dustPts.material.opacity = (0.15 + Math.sin(t * 0.4 + s.pos.x) * 0.035) * mult;
 
       var gs = hovS ? 1.16 : (selS ? 1.1 : (stS === 'neighbor' ? 1.04 : (stS === 'dimmed' ? 0.82 : 1)));
       var gOp = hovS ? 1.32 : (selS ? 1.06 : (stS === 'neighbor' ? 1.05 : (stS === 'dimmed' ? 0.32 : 1)));
+      // 星云柔光气团（大范围气体光晕，缓慢呼吸）
+      var hb = 1 + Math.sin(t * 0.8 + i * 1.3) * 0.05;
+      s.haloWide.scale.set(s.auraW * hb, s.auraH * hb, 1);
+      s.haloWide.material.opacity = (0.17 + Math.sin(t * 0.7 + i) * 0.045) * gOp;
+      s.haloInner.material.opacity = (0.28 + Math.sin(t * 1.1 + i) * 0.06) * gOp;
       s.glow1.scale.setScalar(4.8 * gs + Math.sin(t * 1.2) * 0.22);
       s.glow2.scale.setScalar((selS ? 1.9 : 2.2) * gs + Math.sin(t * 1.8) * 0.1);
       s.glow1.material.opacity = 0.46 * gOp + Math.sin(t * 0.9 + i) * 0.05;
@@ -1730,7 +1839,23 @@
     },
     state: function () { return { selected: selectedId, panelOpen: panelOpen, hovered: hoveredId }; },
     labelH: function (id) { return N[id] ? N[id].labelH : null; },
-    catalogCollapsed: function () { return catalogCollapsed; }
+    catalogCollapsed: function () { return catalogCollapsed; },
+    catalogState: function () {
+      var open = {};
+      Object.keys(catSections).forEach(function (k) { open[k] = catSections[k].open; });
+      return {
+        open: open,
+        tab: catTab,
+        sections: Array.prototype.map.call(el.catList.querySelectorAll('.cat-pane'), function (sec) {
+          return { key: sec.dataset.section, rows: sec.querySelectorAll('.cat-person, .cat-school').length };
+        }),
+        people: Object.keys(catPersonRows).length,
+        peopleNestedUnderSchool: el.catList.querySelectorAll('.cat-school .cat-person').length,
+        personRows: Object.keys(catPersonRows)
+      };
+    },
+    setSection: function (key, open) { setSectionOpen(key, open); },
+    showTab: function (key) { showCatTab(key); }
   };
 
   function syncUrl() {
