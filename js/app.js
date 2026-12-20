@@ -1605,14 +1605,7 @@
       if (selectedId) deselectAll();
       return;
     }
-    // 星云（流派）：点击即展开右侧详情，并取景框住所有与它相连的星体
-    if (n.type === 'school') {
-      selectNode(n, true, { panel: true });
-      if (panelOpen) { fillPanel(n); }
-      else openPanel(n);
-      return;
-    }
-    // 恒星（人物）：第一次点击聚焦，再点一次展开笔记
+    // 星云（流派）与恒星（人物）一致：第一次点击聚焦，再点一次或点下方「展开笔记」展开右侧介绍
     if (!selectedId) { selectNode(n, true, { panel: false }); return; }
     if (selectedId === n.id) {
       if (!panelOpen) openPanel(n);
