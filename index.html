@@ -96,6 +96,40 @@
     <div class="panel-content" id="panelContent"></div>
   </aside>
 
+  <!-- 星图问答：嵌入网页的问答机器人 -->
+  <section id="chat" aria-hidden="true" aria-label="星图问答">
+    <div class="chat-head">
+      <div class="chat-orb">✦</div>
+      <div class="chat-htext">
+        <div class="chat-title">星图问答</div>
+        <div class="chat-sub" id="chatSub">基于笔记的问答助手</div>
+      </div>
+      <button type="button" class="chat-icon" id="chatSettingsBtn" title="设置">⚙</button>
+      <button type="button" class="chat-icon" id="chatClear" title="清空对话">↺</button>
+      <button type="button" class="chat-icon" id="chatClose" title="收起">×</button>
+    </div>
+    <div class="chat-settings" id="chatSettings">
+      <div class="chat-set-title">大模型设置（DeepSeek）</div>
+      <div class="chat-set-desc">默认自动接入本站部署的 <b>DeepSeek</b> 代理（密钥保存在服务端，浏览器里看不到）；若站点未部署代理或离线打开，会自动改用内置的本地问答引擎。填写下方内容可改用你自己的 OpenAI 兼容接口，密钥只保存在本机浏览器；点「清除」即回到默认。</div>
+      <label class="chat-set-row"><span>接口地址</span><input id="chatSetEndpoint" type="text" placeholder="留空 = 使用内置 DeepSeek" autocomplete="off" /></label>
+      <label class="chat-set-row"><span>模型</span><input id="chatSetModel" type="text" placeholder="deepseek-chat" autocomplete="off" /></label>
+      <label class="chat-set-row"><span>密钥</span><input id="chatSetKey" type="password" placeholder="sk-…（内置代理无需填写）" autocomplete="off" /></label>
+      <div class="chat-set-status" id="chatSetStatus"></div>
+      <div class="chat-set-btns">
+        <button type="button" class="chat-set-save" id="chatSetSave">保存并启用</button>
+        <button type="button" class="chat-set-clear" id="chatSetClear">清除</button>
+        <button type="button" class="chat-set-close" id="chatSetClose">收起</button>
+      </div>
+    </div>
+    <div class="chat-msgs" id="chatMsgs"></div>
+    <div class="chat-sugg" id="chatSugg"></div>
+    <form class="chat-form" id="chatForm" autocomplete="off">
+      <textarea id="chatInput" rows="1" placeholder="问问某位大师或流派…"></textarea>
+      <button type="submit" id="chatSend" title="发送" aria-label="发送">➤</button>
+    </form>
+  </section>
+  <button id="chatFab" type="button" aria-controls="chat" aria-expanded="false" title="向星图提问"><span class="orb">✦</span><span>问图鉴</span></button>
+
   <!-- 轻提示 -->
   <div id="toast"></div>
 
@@ -103,5 +137,6 @@
   <script src="./vendor/OrbitControls.js"></script>
   <script src="./js/data.js"></script>
   <script src="./js/app.js"></script>
+  <script src="./js/chat.js"></script>
 </body>
 </html>
